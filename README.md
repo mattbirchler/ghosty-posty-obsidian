@@ -18,7 +18,8 @@ Publish your Obsidian notes directly to Ghost blogs with automatic image uploads
 - **Tags as chips**: with autocomplete from the tags that already exist on your site
 - **Visibility**: everyone, members only, or paid members only
 - **Email**: send the post to a newsletter, with a confirmation step that shows who will receive it
-- **More**: URL slug and featured post, tucked away until you need them
+- **Featured**: mark the post as featured with one toggle
+- **More**: the URL slug, tucked away until you need it
 
 ### Updating and Syncing
 - **Updates start from Ghost**: reopening a published note loads the post from Ghost first, so its status, tags and other details start from what is live. A published post is never silently reverted to a draft.

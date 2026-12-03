@@ -312,6 +312,16 @@ export class PublishModal extends Modal {
                     });
             });
 
+        // Featured
+        new Setting(form)
+            .setName('Featured')
+            .setDesc('Highlight this post on your site')
+            .addToggle((toggle) => toggle
+                .setValue(this.values.featured)
+                .onChange((value) => {
+                    this.values.featured = value;
+                }));
+
         // Email delivery. Starts from the cached newsletter list so the row
         // doesn't pop in late, then refreshes in the background.
         this.deliveryEl = form.createDiv({ cls: 'ghosty-posty-delivery' });
@@ -325,7 +335,7 @@ export class PublishModal extends Modal {
 
         // Rarely used options
         const more = form.createEl('details', { cls: 'ghosty-posty-more' });
-        more.createEl('summary', { text: 'More: URL slug, featured post' });
+        more.createEl('summary', { text: 'More: URL slug' });
         new Setting(more)
             .setName('URL slug')
             .setDesc(this.isUpdate ? 'Changing this changes the address of the post' : 'Leave empty to let Ghost create one from the title')
@@ -333,14 +343,6 @@ export class PublishModal extends Modal {
                 .setValue(this.values.slug)
                 .onChange((value) => {
                     this.values.slug = value.trim();
-                }));
-        new Setting(more)
-            .setName('Featured')
-            .setDesc('Highlight this post on your site')
-            .addToggle((toggle) => toggle
-                .setValue(this.values.featured)
-                .onChange((value) => {
-                    this.values.featured = value;
                 }));
 
         // Images
@@ -457,12 +459,19 @@ export class PublishModal extends Modal {
                 .onChange((value) => {
                     this.deliveryMode = value as DeliveryMode;
                     this.emailConfirmed = false;
+                    describe();
                     this.refreshPrimary();
                 }));
 
+        // Which newsletter, and how many people, only matters once an email
+        // is going out. Until then the row is just the one question.
+        let newsletterSetting: Setting | undefined;
         const describe = () => {
+            const emailing = this.deliveryMode !== 'post';
+            newsletterSetting?.settingEl.toggleClass('is-hidden', !emailing);
             const newsletter = this.selectedNewsletter;
-            if (!newsletter) {
+            if (!newsletter || !emailing) {
+                emailSetting.setDesc('');
                 return;
             }
             const count = newsletter.count?.active_members;
@@ -472,10 +481,9 @@ export class PublishModal extends Modal {
                     : `${newsletter.name} · ${count.toLocaleString()} ${count === 1 ? 'subscriber' : 'subscribers'}`
             );
         };
-        describe();
 
         if (this.newsletters.length > 1) {
-            new Setting(el)
+            newsletterSetting = new Setting(el)
                 .setName('Newsletter')
                 .addDropdown((dropdown) => {
                     for (const newsletter of this.newsletters) {
@@ -490,6 +498,7 @@ export class PublishModal extends Modal {
                     });
                 });
         }
+        describe();
 
         this.refreshDelivery();
         this.refreshPrimary();
