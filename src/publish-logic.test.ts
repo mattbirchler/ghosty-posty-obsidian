@@ -7,6 +7,7 @@ import {
     hashContent,
     initialFormValues,
     publishButtonLabel,
+    publishSummary,
     shouldArchive,
     statusBarText,
     statusChoices,
@@ -109,7 +110,13 @@ test('tier-limited visibility on Ghost is preserved, not reset', () => {
 
 test('a live post cannot be scheduled, only kept or unpublished', () => {
     assert.deepEqual(statusChoices('published').map((c) => c.value), ['draft', 'published']);
-    assert.equal(statusChoices(undefined).length, 3);
+    assert.deepEqual(statusChoices(undefined), [
+        { value: 'draft', label: 'Draft' },
+        { value: 'published', label: 'Now' },
+        { value: 'scheduled', label: 'Schedule' }
+    ]);
+    assert.deepEqual(statusChoices('draft'), statusChoices(undefined));
+    assert.deepEqual(statusChoices('scheduled').map((c) => c.label), ['Back to draft', 'Publish now', 'Keep scheduled']);
     assert.equal(statusChoices('sent').length, 0);
 });
 
@@ -135,25 +142,27 @@ test('the button names the action', () => {
     assert.equal(publishButtonLabel({ ...base, status: 'published', serverStatus: 'sent' }), 'Update post');
 });
 
-test('the button says when an email will go out, and to how many', () => {
-    assert.equal(
-        publishButtonLabel({ ...base, status: 'published', delivery: 'post_and_newsletter', recipients: 12 }),
-        'Publish and email 12 people'
-    );
-    assert.equal(
-        publishButtonLabel({ ...base, status: 'published', delivery: 'newsletter_only', recipients: 1 }),
-        'Send email to 1 person'
-    );
-    assert.equal(
-        publishButtonLabel({ ...base, status: 'published', delivery: 'post_and_newsletter' }),
-        'Publish and email subscribers'
-    );
+test('email actions keep recipient counts beside the button', () => {
+    const publish = { ...base, status: 'published', delivery: 'post_and_newsletter', recipients: 12 } as const;
+    assert.equal(publishButtonLabel(publish), 'Publish and email');
+    assert.equal(publishSummary(publish), '12 subscribers');
+    assert.equal(publishButtonLabel({ ...publish, delivery: 'newsletter_only' }), 'Send email');
+    assert.equal(publishSummary({ ...publish, recipients: 1 }), '1 subscriber');
+    assert.equal(publishSummary({ ...publish, recipients: undefined }), 'All subscribers');
+    assert.equal(publishSummary({ ...publish, status: 'draft' }), '');
+    assert.equal(publishSummary({ ...publish, serverStatus: 'published' }), '');
+    assert.equal(publishSummary({ ...publish, delivery: 'post' }), '');
 });
 
-test('the schedule button includes the date', () => {
-    const label = publishButtonLabel({ ...base, status: 'scheduled' });
-    assert.match(label, /^Schedule for .*26/);
-    assert.match(publishButtonLabel({ ...base, status: 'scheduled', delivery: 'post_and_newsletter', recipients: 5 }), /and email 5 people$/);
+test('scheduled actions show the local date and any email audience together', () => {
+    const scheduled = { ...base, status: 'scheduled' } as const;
+    assert.equal(publishButtonLabel(scheduled), 'Schedule');
+    assert.match(publishSummary(scheduled), /26/);
+    assert.equal(publishSummary({ ...scheduled, scheduledAt: '' }), '');
+    const email = { ...scheduled, delivery: 'post_and_newsletter', recipients: 5 } as const;
+    assert.equal(publishButtonLabel(email), 'Schedule and email');
+    assert.equal(publishButtonLabel({ ...email, delivery: 'newsletter_only' }), 'Schedule email');
+    assert.match(publishSummary(email), /26.* · 5 subscribers$/);
 });
 
 test('a conflict overrides every other label', () => {

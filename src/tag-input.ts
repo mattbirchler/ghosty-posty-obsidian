@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App } from 'obsidian';
+import { AbstractInputSuggest, App, setIcon } from 'obsidian';
 
 /**
  * Suggests tags that already exist on the Ghost site, so a post reuses
@@ -56,10 +56,12 @@ export class TagInput {
     ) {
         this.tags = [];
         this.wrapEl = parentEl.createDiv({ cls: 'ghosty-posty-tags' });
-        this.inputEl = this.wrapEl.createEl('input', {
+        const entry = this.wrapEl.createEl('label', { cls: 'ghosty-posty-tag-entry' });
+        setIcon(entry.createSpan(), 'plus');
+        this.inputEl = entry.createEl('input', {
             type: 'text',
             cls: 'ghosty-posty-tags-input',
-            attr: { id: inputId, placeholder: 'Add tag', autocomplete: 'off' }
+            attr: { id: inputId, 'aria-label': 'Add tag', placeholder: 'Add tag', autocomplete: 'off' }
         });
 
         // Clicking anywhere in the box focuses the text input
@@ -158,7 +160,7 @@ export class TagInput {
                 this.remove(tag);
                 this.inputEl.focus();
             });
-            this.wrapEl.insertBefore(chip, this.inputEl);
+            this.wrapEl.insertBefore(chip, this.inputEl.parentElement);
         }
     }
 }

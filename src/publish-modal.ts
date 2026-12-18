@@ -1,4 +1,4 @@
-import { Modal, Setting, TFile } from 'obsidian';
+import { Modal, setIcon, TFile } from 'obsidian';
 import type GhostyPostyPlugin from './main';
 import {
     DeliveryMode,
@@ -23,6 +23,7 @@ import {
     formatWhen,
     initialFormValues,
     publishButtonLabel,
+    publishSummary,
     statusChoices
 } from './publish-logic';
 
@@ -78,6 +79,8 @@ export class PublishModal extends Modal {
     private progressBarEl: HTMLElement | null = null;
     private progressTextEl: HTMLElement | null = null;
     private errorEl: HTMLElement | null = null;
+    private summaryEl: HTMLElement | null = null;
+    private slugButton: HTMLButtonElement | null = null;
     private primaryButton: HTMLButtonElement | null = null;
     private cancelButton: HTMLButtonElement | null = null;
 
@@ -95,6 +98,7 @@ export class PublishModal extends Modal {
     }
 
     onOpen() {
+        this.modalEl.addClass('ghosty-posty-publish');
         const { contentEl } = this;
         contentEl.empty();
         contentEl.addClass('ghosty-posty-modal');
@@ -180,7 +184,7 @@ export class PublishModal extends Modal {
 
     private renderHeader(title: string): void {
         const header = this.mainEl.createDiv({ cls: 'ghosty-posty-header' });
-        header.createEl('h2', { text: title });
+        header.createEl('h2', { text: title, attr: { tabindex: '-1' } });
 
         const badges = header.createDiv({ cls: 'ghosty-posty-badges' });
         if (this.serverPost) {
@@ -189,7 +193,7 @@ export class PublishModal extends Modal {
                 text: SERVER_STATUS_BADGES[this.serverPost.status] ?? 'On Ghost'
             });
         } else if (!this.isUpdate) {
-            badges.createSpan({ cls: 'ghosty-posty-badge', text: 'New post' });
+            badges.createSpan({ cls: 'ghosty-posty-badge is-new', text: 'New post' });
         }
         if (this.conflict) {
             badges.createSpan({ cls: 'ghosty-posty-badge is-warning', text: 'Changed on Ghost' });
@@ -224,26 +228,38 @@ export class PublishModal extends Modal {
         const form = this.mainEl.createDiv({ cls: 'ghosty-posty-form' });
         this.formEl = form;
 
-        // Title
-        const titleInput = this.field(form, 'Title', 'ghosty-posty-title').createEl('input', {
-            type: 'text',
-            attr: { id: 'ghosty-posty-title' }
+        const title = form.createDiv({ cls: 'ghosty-posty-title' });
+        const titleInput = title.createEl('textarea', {
+            attr: { rows: '1', 'aria-label': 'Title', placeholder: 'Post title' }
         });
+        setIcon(title.createSpan(), 'pencil');
         titleInput.value = this.values.title;
+        titleInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+            }
+        });
         titleInput.addEventListener('input', () => {
+            // Keep a single-line Ghost title even when pasting multiline text.
+            if (titleInput.value.includes('\n')) {
+                titleInput.value = titleInput.value.replace(/\n+/g, ' ');
+            }
             this.values.title = titleInput.value;
         });
 
-        // Excerpt
-        const excerptField = this.field(form, 'Excerpt', 'ghosty-posty-excerpt');
+        const excerptField = form.createDiv({ cls: 'ghosty-posty-excerpt' });
+        const addExcerpt = this.iconButton(excerptField, 'plus', 'Add excerpt');
         const excerptInput = excerptField.createEl('textarea', {
-            attr: {
-                id: 'ghosty-posty-excerpt',
-                rows: '2',
-                placeholder: 'Shown on your home page, in email previews and when shared'
-            }
+            attr: { rows: '1', 'aria-label': 'Excerpt', placeholder: 'Add a short preview for this post' }
         });
         excerptInput.value = this.values.excerpt;
+        addExcerpt.toggleClass('is-hidden', !!excerptInput.value);
+        excerptInput.toggleClass('is-hidden', !excerptInput.value);
+        addExcerpt.addEventListener('click', () => {
+            addExcerpt.addClass('is-hidden');
+            excerptInput.removeClass('is-hidden');
+            excerptInput.focus();
+        });
         const excerptCount = excerptField.createDiv({ cls: 'ghosty-posty-count' });
         const paintExcerptCount = () => {
             const length = this.values.excerpt.trim().length;
@@ -259,7 +275,7 @@ export class PublishModal extends Modal {
         // Tags
         this.tagInput = new TagInput(
             this.app,
-            this.field(form, 'Tags', 'ghosty-posty-tags-input'),
+            form,
             this.values.tags,
             () => this.plugin.siteCache.tags,
             'ghosty-posty-tags-input'
@@ -273,8 +289,9 @@ export class PublishModal extends Modal {
                 cls: 'ghosty-posty-segment',
                 attr: { role: 'group', 'aria-label': 'What to do with this post' }
             });
+            const icons = { draft: 'file-text', published: 'clock', scheduled: 'calendar-days' };
             for (const choice of choices) {
-                const button = segment.createEl('button', { text: choice.label, attr: { type: 'button' } });
+                const button = this.iconButton(segment, icons[choice.value], choice.label);
                 button.addEventListener('click', () => this.setStatus(choice.value));
                 this.segmentButtons.set(choice.value, button);
             }
@@ -282,49 +299,36 @@ export class PublishModal extends Modal {
 
         // Schedule date (only shown when scheduling)
         this.scheduleEl = form.createDiv({ cls: 'ghosty-posty-schedule-picker' });
-        new Setting(this.scheduleEl)
-            .setName('Publish on')
-            .setDesc('Your local time')
-            .addText((text) => {
-                text.inputEl.type = 'datetime-local';
-                text.setValue(this.values.scheduledAt);
-                text.onChange((value) => {
-                    this.values.scheduledAt = value;
-                    this.refreshPrimary();
-                });
-            });
+        const dateLabel = this.scheduleEl.createEl('label', { text: 'Local time' });
+        const date = dateLabel.createEl('input', { type: 'datetime-local' });
+        date.value = this.values.scheduledAt;
+        date.addEventListener('input', () => {
+            this.values.scheduledAt = date.value;
+            this.refreshPrimary();
+        });
 
-        // Visibility
-        new Setting(form)
-            .setName('Who can read it')
-            .addDropdown((dropdown) => {
-                dropdown
-                    .addOption('public', 'Everyone')
-                    .addOption('members', 'Members only')
-                    .addOption('paid', 'Paid members only');
-                if (this.values.visibility === 'tiers') {
-                    dropdown.addOption('tiers', 'Specific tiers (set on Ghost)');
-                }
-                dropdown
-                    .setValue(this.values.visibility)
-                    .onChange((value) => {
-                        this.values.visibility = value as FormValues['visibility'];
-                    });
-            });
+        const options = form.createDiv({ cls: 'ghosty-posty-options' });
+        const audiences: Record<string, string> = {
+            public: 'Everyone', members: 'Members only', paid: 'Paid members only'
+        };
+        if (this.values.visibility === 'tiers') {
+            audiences.tiers = 'Specific tiers (set on Ghost)';
+        }
+        this.picker(options, 'globe', 'Audience', audiences, this.values.visibility, (value) => {
+            this.values.visibility = value as FormValues['visibility'];
+        });
 
-        // Featured
-        new Setting(form)
-            .setName('Featured')
-            .setDesc('Highlight this post on your site')
-            .addToggle((toggle) => toggle
-                .setValue(this.values.featured)
-                .onChange((value) => {
-                    this.values.featured = value;
-                }));
+        const featured = this.iconButton(options, 'star', 'Featured');
+        featured.setAttribute('aria-pressed', String(this.values.featured));
+        featured.title = 'Highlight this post on your site';
+        featured.addEventListener('click', () => {
+            this.values.featured = !this.values.featured;
+            featured.setAttribute('aria-pressed', String(this.values.featured));
+        });
 
         // Email delivery. Starts from the cached newsletter list so the row
         // doesn't pop in late, then refreshes in the background.
-        this.deliveryEl = form.createDiv({ cls: 'ghosty-posty-delivery' });
+        this.deliveryEl = options.createDiv({ cls: 'ghosty-posty-delivery' });
         this.setNewsletters(this.plugin.siteCache.newsletters);
         void this.plugin.refreshNewsletters().then((fresh) => {
             if (this.mainEl.isConnected && !this.busy && JSON.stringify(fresh) !== JSON.stringify(this.newsletters)) {
@@ -333,17 +337,13 @@ export class PublishModal extends Modal {
         });
         void this.plugin.refreshTags();
 
-        // Rarely used options
-        const more = form.createEl('details', { cls: 'ghosty-posty-more' });
-        more.createEl('summary', { text: 'More: URL slug' });
-        new Setting(more)
-            .setName('URL slug')
-            .setDesc(this.isUpdate ? 'Changing this changes the address of the post' : 'Leave empty to let Ghost create one from the title')
-            .addText((text) => text
-                .setValue(this.values.slug)
-                .onChange((value) => {
-                    this.values.slug = value.trim();
-                }));
+        const slugField = form.createEl('label', { cls: 'ghosty-posty-slug is-hidden', text: 'URL slug' });
+        const slug = slugField.createEl('input', { type: 'text', placeholder: 'Generate from title' });
+        slug.value = this.values.slug;
+        slug.addEventListener('input', () => { this.values.slug = slug.value.trim(); });
+        if (this.isUpdate) {
+            slugField.createSpan({ text: 'Changing this changes the address of the post.' });
+        }
 
         // Images
         if (this.images.count > 0) {
@@ -365,20 +365,65 @@ export class PublishModal extends Modal {
 
         // Buttons
         const footer = this.mainEl.createDiv({ cls: 'ghosty-posty-buttons' });
+        this.summaryEl = footer.createDiv({ cls: 'ghosty-posty-summary', attr: { id: 'ghosty-posty-summary' } });
+        const slugButton = this.iconButton(footer, 'link', 'URL slug');
+        this.slugButton = slugButton;
+        slugButton.addClass('ghosty-posty-slug-button');
+        slugButton.setAttribute('aria-expanded', 'false');
+        slugButton.addEventListener('click', () => {
+            const open = !slugField.classList.toggle('is-hidden');
+            slugButton.setAttribute('aria-expanded', String(open));
+            if (open) {
+                slug.focus();
+            }
+        });
         this.cancelButton = footer.createEl('button', { text: 'Cancel' });
         this.cancelButton.addEventListener('click', () => this.close());
-        this.primaryButton = footer.createEl('button', { cls: 'mod-cta' });
+        this.primaryButton = footer.createEl('button', {
+            cls: 'mod-cta', attr: { 'aria-describedby': 'ghosty-posty-summary' }
+        });
         this.primaryButton.addEventListener('click', () => this.onPrimary());
 
+        // Obsidian selects the first editable field on open. Start in review mode
+        // so a keystroke cannot replace the entire headline.
+        queueMicrotask(() => {
+            if (titleInput.ownerDocument.activeElement === titleInput) {
+                this.mainEl.querySelector('h2')?.focus({ preventScroll: true });
+            }
+        });
         this.setStatus(this.values.status);
         this.renderImageProblems();
     }
 
-    /** A labelled, full-width field. */
-    private field(parent: HTMLElement, label: string, inputId: string): HTMLElement {
-        const el = parent.createDiv({ cls: 'ghosty-posty-input' });
-        el.createEl('label', { text: label, attr: { for: inputId } });
-        return el;
+    private iconButton(parent: HTMLElement, icon: string, text: string): HTMLButtonElement {
+        const button = parent.createEl('button', { attr: { type: 'button' } });
+        setIcon(button.createSpan(), icon);
+        button.createSpan({ text });
+        return button;
+    }
+
+    /** Keep native keyboard and mobile menus while sizing each control to its current value. */
+    private picker(
+        parent: HTMLElement,
+        icon: string,
+        label: string,
+        options: Record<string, string>,
+        value: string,
+        onChange: (value: string) => void
+    ): void {
+        const wrap = parent.createDiv({ cls: 'ghosty-posty-picker' });
+        setIcon(wrap.createSpan(), icon);
+        const selected = wrap.createSpan({ text: options[value] });
+        setIcon(wrap.createSpan(), 'chevron-down');
+        const select = wrap.createEl('select', { attr: { 'aria-label': label } });
+        for (const [key, text] of Object.entries(options)) {
+            select.createEl('option', { text, value: key });
+        }
+        select.value = value;
+        select.addEventListener('change', () => {
+            selected.setText(options[select.value]);
+            onChange(select.value);
+        });
     }
 
     private renderConflict(serverPost: GhostPostResult): void {
@@ -435,6 +480,7 @@ export class PublishModal extends Modal {
             this.selectedNewsletterSlug = newsletters[0]?.slug ?? '';
         }
         this.renderDelivery();
+        this.refreshPrimary();
     }
 
     private renderDelivery(): void {
@@ -449,65 +495,37 @@ export class PublishModal extends Modal {
             return;
         }
 
-        const emailSetting = new Setting(el)
-            .setName('Email')
-            .addDropdown((dropdown) => dropdown
-                .addOption('post', 'Do not email')
-                .addOption('post_and_newsletter', 'Publish and email')
-                .addOption('newsletter_only', 'Email only')
-                .setValue(this.deliveryMode)
-                .onChange((value) => {
-                    this.deliveryMode = value as DeliveryMode;
-                    this.emailConfirmed = false;
-                    describe();
-                    this.refreshPrimary();
-                }));
+        this.picker(el, 'mail', 'Email', {
+            post: 'Do not email',
+            post_and_newsletter: 'Publish and email',
+            newsletter_only: 'Email only'
+        }, this.deliveryMode, (value) => {
+            this.deliveryMode = value as DeliveryMode;
+            this.emailConfirmed = false;
+            this.refreshDelivery();
+            this.refreshPrimary();
+        });
 
-        // Which newsletter, and how many people, only matters once an email
-        // is going out. Until then the row is just the one question.
-        let newsletterSetting: Setting | undefined;
-        const describe = () => {
-            const emailing = this.deliveryMode !== 'post';
-            newsletterSetting?.settingEl.toggleClass('is-hidden', !emailing);
-            const newsletter = this.selectedNewsletter;
-            if (!newsletter || !emailing) {
-                emailSetting.setDesc('');
-                return;
-            }
-            const count = newsletter.count?.active_members;
-            emailSetting.setDesc(
-                count === undefined
-                    ? newsletter.name
-                    : `${newsletter.name} · ${count.toLocaleString()} ${count === 1 ? 'subscriber' : 'subscribers'}`
-            );
-        };
-
+        const newsletter = el.createDiv({ cls: 'ghosty-posty-newsletter' });
+        newsletter.createSpan({ text: 'Newsletter' });
         if (this.newsletters.length > 1) {
-            newsletterSetting = new Setting(el)
-                .setName('Newsletter')
-                .addDropdown((dropdown) => {
-                    for (const newsletter of this.newsletters) {
-                        dropdown.addOption(newsletter.slug, newsletter.name);
-                    }
-                    dropdown.setValue(this.selectedNewsletterSlug);
-                    dropdown.onChange((value) => {
-                        this.selectedNewsletterSlug = value;
-                        this.emailConfirmed = false;
-                        describe();
-                        this.refreshPrimary();
-                    });
-                });
+            const options = Object.fromEntries(this.newsletters.map((n) => [n.slug, n.name]));
+            this.picker(newsletter, 'mail', 'Newsletter', options, this.selectedNewsletterSlug, (slug) => {
+                this.selectedNewsletterSlug = slug;
+                this.emailConfirmed = false;
+                this.refreshPrimary();
+            });
+        } else {
+            newsletter.createSpan({ text: this.newsletters[0].name });
         }
-        describe();
-
         this.refreshDelivery();
-        this.refreshPrimary();
     }
 
     /** Email is only on offer when the post is about to go out for the first time. */
     private refreshDelivery(): void {
         const available = this.newsletters.length > 0 && canEmail(this.serverPost?.status, this.values.status);
         this.deliveryEl?.toggleClass('is-hidden', !available);
+        this.deliveryEl?.querySelector('.ghosty-posty-newsletter')?.toggleClass('is-hidden', !this.willEmail);
     }
 
     // ------------------------------------------------------------------
@@ -520,19 +538,22 @@ export class PublishModal extends Modal {
             return;
         }
 
+        const state = {
+            serverStatus: this.serverPost?.status,
+            status: this.values.status,
+            scheduledAt: this.values.scheduledAt,
+            delivery: this.willEmail ? this.deliveryMode : 'post',
+            recipients: this.recipients,
+            conflict: this.conflict
+        };
+        this.summaryEl?.setText(publishSummary(state));
+
         if (this.busy) {
             button.setText(this.isUpdate ? 'Updating...' : 'Publishing...');
         } else if (this.uploadFailed && this.images.hasFailed) {
             button.setText('Retry upload');
         } else {
-            button.setText(publishButtonLabel({
-                serverStatus: this.serverPost?.status,
-                status: this.values.status,
-                scheduledAt: this.values.scheduledAt,
-                delivery: this.willEmail ? this.deliveryMode : 'post',
-                recipients: this.recipients,
-                conflict: this.conflict
-            }));
+            button.setText(publishButtonLabel(state));
         }
 
         // Overwriting web edits is destructive, so the button looks the part
@@ -602,6 +623,9 @@ export class PublishModal extends Modal {
         }
         if (this.imageProblemEl) {
             this.imageProblemEl.inert = busy;
+        }
+        if (this.slugButton) {
+            this.slugButton.disabled = busy;
         }
         if (this.cancelButton) {
             this.cancelButton.disabled = busy;
