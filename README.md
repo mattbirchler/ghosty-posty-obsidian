@@ -12,14 +12,14 @@ Publish your Obsidian notes directly to Ghost blogs with automatic image uploads
 - **Wiki Link Conversion**: Converts `[[links]]` to plain text for Ghost compatibility
 
 ### Publishing Options
-- **A button that says what it will do**: "Save draft", "Publish now", "Schedule for Thu 9:00 AM", "Publish and email 1,204 people", "Update live post"
+- **Quick post** shows the action on the final button, with the scheduled time and email audience just above it.
 - **Draft, publish or schedule**: one three-way choice, with a date picker (your local timezone) when scheduling
 - **Excerpt**: set the summary shown on your home page, in email previews and on social cards
 - **Tags as chips**: with autocomplete from the tags that already exist on your site
 - **Visibility**: everyone, members only, or paid members only
 - **Email**: send the post to a newsletter, with a confirmation step that shows who will receive it
 - **Featured**: mark the post as featured with one toggle
-- **More**: the URL slug, tucked away until you need it
+- **URL slug** opens the address field from the bottom of the dialog.
 
 ### Updating and Syncing
 - **Updates start from Ghost**: reopening a published note loads the post from Ghost first, so its status, tags and other details start from what is live. A published post is never silently reverted to a draft.
@@ -125,8 +125,8 @@ Tests use Node's built-in test runner (via [`tsx`](https://github.com/privatenum
 2. Open the Command Palette (`Cmd/Ctrl + P`)
 3. Run **"Publish to Ghost"**
 4. Review the post in the window that opens:
-   - Edit the title, excerpt and tags if needed
-   - Choose Save draft, Publish now or Schedule
+   - Edit the title in place, select **Add excerpt** or change the tags
+   - Choose **Draft**, **Now** or **Schedule** for a new post
    - Choose who can read it, and whether to email it
    - Check the image list for anything missing
 5. Press the button. Its label tells you exactly what will happen.

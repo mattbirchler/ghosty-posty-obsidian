@@ -9,6 +9,32 @@
 }
 
 .ghosty-posty-modal .is-hidden {
+    display: none !important;
+}
+
+/* Quick post. Keep the sync dialog and Obsidian's mobile sheet sizing intact. */
+body:not(.is-mobile) .modal.ghosty-posty-publish {
+    width: min(455px, 95vw);
+    padding: 0;
+    border-radius: 15px;
+    background: var(--background-primary);
+}
+
+.ghosty-posty-publish .ghosty-posty-modal {
+    --gp-gutter: 20px;
+    --gp-control: var(--background-secondary);
+    --gp-accent-soft: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+    padding: 0 var(--gp-gutter);
+    font-size: var(--font-ui-small);
+    overflow-wrap: anywhere;
+}
+
+body:not(.is-mobile) .ghosty-posty-publish :is(.modal-close-button, .modal-header-button) {
+    top: 13px;
+    right: 12px;
+}
+
+body:not(.is-mobile) .ghosty-posty-publish .modal-header {
     display: none;
 }
 
@@ -17,9 +43,27 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    margin-bottom: 16px;
+    gap: 6px 10px;
+    padding: 18px 26px 0 0;
+    margin-bottom: 17px;
+}
+
+.ghosty-posty-header h2:focus {
+    outline: none;
+}
+
+.ghosty-posty-header h2 {
+    font-size: var(--font-ui-medium);
+    font-weight: var(--font-semibold);
+    line-height: 1.4;
+}
+
+.ghosty-posty-badge.is-new {
+    border-left: 1px solid var(--background-modifier-border);
+    padding: 0 0 0 10px;
+    background: transparent;
+    border-radius: 0;
+    font-weight: var(--font-normal);
 }
 
 .ghosty-posty-badges {
@@ -90,12 +134,12 @@
     margin-top: 4px;
 }
 
-/* Form */
+/* Inline editing */
 .ghosty-posty-form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: 10px;
+    margin-bottom: 16px;
 }
 
 .ghosty-posty-form.is-busy {
@@ -103,181 +147,318 @@
     pointer-events: none;
 }
 
-.ghosty-posty-form .setting-item {
-    border-top: none;
-    padding: 0;
+.ghosty-posty-title {
+    position: relative;
 }
 
-.ghosty-posty-form .setting-item-name {
-    font-weight: var(--font-medium);
-}
-
-.ghosty-posty-input {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-}
-
-.ghosty-posty-input label {
-    font-size: var(--font-ui-small);
-    font-weight: var(--font-medium);
-    color: var(--text-muted);
-}
-
-.ghosty-posty-input input[type="text"],
-.ghosty-posty-input textarea {
+.ghosty-posty-modal .ghosty-posty-form textarea {
+    display: block;
     width: 100%;
-}
-
-.ghosty-posty-input textarea {
-    resize: vertical;
-    min-height: 3.2em;
+    height: auto;
+    min-height: 1.4em;
+    field-sizing: content;
+    overflow: hidden;
+    resize: none;
+    background: transparent;
+    color: var(--text-normal);
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 3px;
+    font: inherit;
     line-height: 1.4;
 }
 
-.ghosty-posty-count {
-    align-self: flex-end;
-    font-size: var(--font-ui-smaller);
-    color: var(--text-faint);
-    font-variant-numeric: tabular-nums;
+.ghosty-posty-modal .ghosty-posty-title textarea {
+    padding-right: 20px;
+    font-size: 19px;
+    font-weight: var(--font-semibold);
+    letter-spacing: -0.02em;
+    line-height: 1.28;
 }
 
-.ghosty-posty-count:empty {
+@supports not (field-sizing: content) {
+    .ghosty-posty-modal .ghosty-posty-form textarea {
+        min-height: 3em;
+        resize: vertical;
+        overflow: auto;
+    }
+}
+
+.ghosty-posty-title > span {
+    position: absolute;
+    right: 0;
+    top: 5px;
+    pointer-events: none;
+    color: var(--text-muted);
+}
+
+.ghosty-posty-title:focus-within > span {
     display: none;
+}
+
+.ghosty-posty-modal .ghosty-posty-form textarea:hover {
+    background: var(--background-modifier-hover);
+}
+
+.ghosty-posty-form textarea:focus,
+.ghosty-posty-picker:focus-within,
+.ghosty-posty-tag-entry:focus-within {
+    outline: 2px solid var(--background-modifier-border-focus);
+    outline-offset: 3px;
+}
+
+.ghosty-posty-count {
+    text-align: right;
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .ghosty-posty-count.is-error {
     color: var(--text-error);
 }
 
-/* Tag chips */
-.ghosty-posty-tags {
+/* Keep theme button treatments on the primary action only. */
+.ghosty-posty-publish :is(.ghosty-posty-form, .ghosty-posty-buttons) button:not(.mod-cta, .mod-warning) {
+    min-width: 0;
+    height: auto;
+    padding: 5px 9px;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: none;
+    font-size: var(--font-ui-small);
+    font-weight: var(--font-medium);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.ghosty-posty-publish :is(.ghosty-posty-form, .ghosty-posty-buttons) button:not(.mod-cta, .mod-warning):hover,
+.ghosty-posty-form .ghosty-posty-picker:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.ghosty-posty-publish :is(.ghosty-posty-form, .ghosty-posty-buttons) .svg-icon {
+    display: block;
+    width: 14px;
+    height: 14px;
+    stroke-width: 1.8;
+}
+
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-excerpt button:not(.mod-cta) {
+    padding: 2px 4px;
+    margin-left: -4px;
+    font-weight: var(--font-normal);
+}
+
+/* Tags */
+.ghosty-posty-tags,
+.ghosty-posty-options {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 5px 8px;
-    min-height: var(--input-height);
-    border: var(--input-border-width) solid var(--background-modifier-border);
-    border-radius: var(--input-radius);
-    background: var(--background-modifier-form-field);
+    gap: 7px;
+}
+
+.ghosty-posty-tags {
     cursor: text;
 }
 
-.ghosty-posty-tags:focus-within {
-    border-color: var(--background-modifier-border-focus);
-    box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+.ghosty-posty-tag,
+.ghosty-posty-tag-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    max-width: 100%;
 }
 
 .ghosty-posty-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 1px 4px 1px 10px;
-    border-radius: 999px;
-    background: var(--interactive-accent);
-    color: var(--text-on-accent);
-    font-size: var(--font-ui-small);
-    line-height: 1.5;
+    padding: 1px 3px 1px 9px;
+    border-radius: 6px;
+    background: var(--gp-accent-soft);
+    color: var(--text-accent);
+    font-weight: var(--font-medium);
 }
 
-.ghosty-posty-modal .ghosty-posty-tag-remove {
-    all: unset;
-    cursor: pointer;
-    padding: 0 6px;
-    border-radius: 999px;
-    font-size: 1.1em;
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-tag button.ghosty-posty-tag-remove {
+    flex: none;
+    padding: 0;
+    width: 18px;
+    height: 18px;
+    color: inherit;
+    font-size: 16px;
     line-height: 1;
-    opacity: 0.75;
 }
 
-.ghosty-posty-modal .ghosty-posty-tag-remove:hover,
-.ghosty-posty-modal .ghosty-posty-tag-remove:focus-visible {
-    opacity: 1;
-    background: rgba(0, 0, 0, 0.2);
+.ghosty-posty-tag-entry {
+    flex: 1 1 80px;
+    padding-left: 3px;
+    color: var(--text-muted);
 }
 
 .ghosty-posty-modal input.ghosty-posty-tags-input {
-    flex: 1 1 80px;
-    min-width: 80px;
-    width: auto;
+    min-width: 0;
+    width: 100%;
     height: auto;
-    padding: 2px 0;
-    border: none;
+    padding: 0;
+    border: 0;
     background: transparent;
     box-shadow: none;
+    font-size: inherit;
 }
 
-/* Draft / publish / schedule */
+/* Draft / now / schedule */
 .ghosty-posty-segment {
     display: flex;
     gap: 3px;
     padding: 3px;
-    border-radius: 8px;
+    margin-top: 7px;
+    border-radius: 9px;
     background: var(--background-modifier-hover);
 }
 
-.ghosty-posty-modal .ghosty-posty-segment button {
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-segment button {
     flex: 1 1 0;
-    min-width: 0;
-    height: auto;
-    padding: 6px 6px;
-    border: none;
-    border-radius: 6px;
-    color: var(--text-muted);
+    min-height: 31px;
+    padding-inline: 3px;
     white-space: normal;
-    cursor: pointer;
 }
 
-/* Themes often give every button a filled background. The unselected
-   choices must stay flat or the selected one is impossible to pick out. */
-.ghosty-posty-modal .ghosty-posty-segment button:not(.is-active) {
-    background: transparent !important;
-    box-shadow: none !important;
-}
-
-.ghosty-posty-modal .ghosty-posty-segment button:not(.is-active):hover {
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-segment button.is-active {
     color: var(--text-normal);
-}
-
-.ghosty-posty-modal .ghosty-posty-segment button.is-active {
-    background: var(--interactive-accent) !important;
-    color: var(--text-on-accent) !important;
+    background: var(--background-primary);
+    box-shadow: var(--input-shadow), 0 0 0 1px var(--background-modifier-border);
     font-weight: var(--font-semibold);
 }
 
+.ghosty-posty-schedule-picker label,
+.ghosty-posty-newsletter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--text-muted);
+}
+
 .ghosty-posty-schedule-picker input[type="datetime-local"] {
-    padding: 6px 10px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 8px;
     border-radius: var(--input-radius);
     border: 1px solid var(--background-modifier-border);
     background: var(--background-modifier-form-field);
     color: var(--text-normal);
+    font: inherit;
+}
+
+/* Audience, featured and email */
+.ghosty-posty-picker,
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-options button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 29px;
+    padding: 4px 9px;
+    background: var(--gp-control);
+    color: var(--text-normal);
+    border-radius: 7px;
+    font-weight: var(--font-normal);
+}
+
+.ghosty-posty-picker .svg-icon,
+.ghosty-posty-options button .svg-icon {
+    color: var(--text-muted);
+}
+
+.ghosty-posty-picker select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+}
+
+.ghosty-posty-publish .ghosty-posty-form .ghosty-posty-options button[aria-pressed="true"] {
+    color: var(--text-accent);
+    background: var(--gp-accent-soft);
+}
+
+.ghosty-posty-options button[aria-pressed="true"] .svg-icon {
+    color: inherit;
+    fill: currentColor;
 }
 
 .ghosty-posty-delivery {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    display: contents;
 }
 
-.ghosty-posty-delivery.is-hidden {
+.ghosty-posty-newsletter {
+    width: 100%;
+    margin-top: 4px;
+}
+
+.ghosty-posty-slug {
+    display: grid;
+    gap: 5px;
+    color: var(--text-muted);
+}
+
+.ghosty-posty-slug input {
+    width: 100%;
+}
+
+/* The footer stays separate from upload, conflict and email confirmation controls. */
+.ghosty-posty-publish .ghosty-posty-modal .ghosty-posty-buttons {
+    align-items: center;
+    gap: 8px;
+    padding: 14px var(--gp-gutter);
+    margin-inline: calc(-1 * var(--gp-gutter));
+    background: var(--gp-control);
+}
+
+.ghosty-posty-summary {
+    flex-basis: 100%;
+    text-align: right;
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+}
+
+.ghosty-posty-summary:empty {
     display: none;
 }
 
-/* Rarely used options */
-.ghosty-posty-more summary {
-    cursor: pointer;
-    color: var(--text-muted);
-    font-size: var(--font-ui-small);
+.ghosty-posty-publish .ghosty-posty-buttons .ghosty-posty-slug-button {
+    margin-right: auto;
+    margin-left: -9px;
 }
 
-.ghosty-posty-more[open] summary {
-    margin-bottom: 12px;
+.ghosty-posty-publish .ghosty-posty-buttons .ghosty-posty-slug-button[aria-expanded="true"] {
+    color: var(--text-accent);
 }
 
-.ghosty-posty-more .setting-item + .setting-item {
-    margin-top: 12px;
+.ghosty-posty-publish .ghosty-posty-confirm {
+    padding-top: var(--gp-gutter);
+}
+
+@media (max-width: 420px) {
+    .ghosty-posty-publish .ghosty-posty-modal {
+        --gp-gutter: 14px;
+    }
+
+    .ghosty-posty-segment button > span:first-child {
+        display: none;
+    }
 }
 
 /* Images */

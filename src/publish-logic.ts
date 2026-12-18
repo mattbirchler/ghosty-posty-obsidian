@@ -123,8 +123,8 @@ export function statusChoices(serverStatus: ServerPostStatus | undefined): Statu
             ];
         default:
             return [
-                { value: 'draft', label: 'Save draft' },
-                { value: 'published', label: 'Publish now' },
+                { value: 'draft', label: 'Draft' },
+                { value: 'published', label: 'Now' },
                 { value: 'scheduled', label: 'Schedule' }
             ];
     }
@@ -189,8 +189,6 @@ export function publishButtonLabel(state: ButtonState): string {
         return state.status === 'draft' ? 'Unpublish and save as draft' : 'Update live post';
     }
 
-    const people = formatPeople(state.recipients);
-
     if (state.status === 'draft') {
         if (state.serverStatus === 'scheduled') {
             return 'Unschedule and save as draft';
@@ -199,18 +197,30 @@ export function publishButtonLabel(state: ButtonState): string {
     }
 
     if (state.status === 'scheduled') {
-        const when = formatWhen(state.scheduledAt);
-        const base = when ? `Schedule for ${when}` : 'Schedule';
         if (state.delivery === 'newsletter_only') {
-            return when ? `Schedule email for ${when}` : 'Schedule email';
+            return 'Schedule email';
         }
-        return state.delivery === 'post_and_newsletter' ? `${base} and email ${people}` : base;
+        return state.delivery === 'post_and_newsletter' ? 'Schedule and email' : 'Schedule';
     }
 
     if (state.delivery === 'newsletter_only') {
-        return `Send email to ${people}`;
+        return 'Send email';
     }
-    return state.delivery === 'post_and_newsletter' ? `Publish and email ${people}` : 'Publish now';
+    return state.delivery === 'post_and_newsletter' ? 'Publish and email' : 'Publish now';
+}
+
+/** Time and reach belong beside the action so long dates never crowd the button. */
+export function publishSummary(state: ButtonState): string {
+    const details: string[] = [];
+    if (state.status === 'scheduled') {
+        details.push(formatWhen(state.scheduledAt));
+    }
+    if (state.delivery !== 'post' && canEmail(state.serverStatus, state.status)) {
+        const count = state.recipients;
+        details.push(count === undefined ? 'All subscribers'
+            : count.toLocaleString() + (count === 1 ? ' subscriber' : ' subscribers'));
+    }
+    return details.filter(Boolean).join(' · ');
 }
 
 function isOut(status: ServerPostStatus | undefined): boolean {
