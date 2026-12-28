@@ -1,6 +1,6 @@
 {
   "name": "ghosty-posty",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Publish Obsidian notes to Ghost blogs",
   "main": "main.js",
   "scripts": {
