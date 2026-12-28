@@ -1,6 +1,6 @@
 import { requestUrl, RequestUrlResponse } from 'obsidian';
 import { describeGhostError } from './ghost-errors';
-import { GhostPostPayload, GhostPostResponse, GhostPostResult, GhostSiteResponse, GhostImageUploadResponse, GhostMediaUploadResponse, GhostNewslettersResponse, GhostNewsletter, GhostTagsResponse } from './types';
+import { GhostPostPatch, GhostPostPayload, GhostPostResponse, GhostPostResult, GhostSiteResponse, GhostImageUploadResponse, GhostMediaUploadResponse, GhostNewslettersResponse, GhostNewsletter, GhostTagsResponse } from './types';
 
 /** Options controlling how a create/update is delivered. */
 export interface PublishOptions {
@@ -243,6 +243,41 @@ export class GhostAPI {
     async updatePost(id: string, payload: GhostPostPayload, options?: PublishOptions): Promise<PostResult> {
         try {
             const response = await this.request('PUT', `/posts/${id}/${this.buildPostQuery(options)}`, payload);
+            return this.parsePostResponse(response);
+        } catch (error) {
+            return {
+                success: false,
+                error: error instanceof Error ? error.message : 'Unknown error'
+            };
+        }
+    }
+
+    /**
+     * Fetch a saved post with its body in Ghost's own format.
+     */
+    async getPostBody(id: string): Promise<PostResult> {
+        try {
+            const response = await this.request('GET', `/posts/${id}/?formats=lexical`);
+            return this.parsePostResponse(response);
+        } catch (error) {
+            return {
+                success: false,
+                error: error instanceof Error ? error.message : 'Unknown error'
+            };
+        }
+    }
+
+    /**
+     * Change part of a saved post, leaving the rest as it is on Ghost. Unlike
+     * updatePost this sends no HTML, so the body can be given in Ghost's own
+     * format. This is also how a post saved as a draft is sent out.
+     */
+    async patchPost(id: string, patch: GhostPostPatch, options?: PublishOptions): Promise<PostResult> {
+        try {
+            const query = options?.newsletterSlug
+                ? `?newsletter=${encodeURIComponent(options.newsletterSlug)}`
+                : '';
+            const response = await this.request('PUT', `/posts/${id}/${query}`, { posts: [patch] });
             return this.parsePostResponse(response);
         } catch (error) {
             return {

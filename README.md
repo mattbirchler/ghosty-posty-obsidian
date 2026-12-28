@@ -41,6 +41,12 @@ Publish your Obsidian notes directly to Ghost blogs with automatic image uploads
 - **Listed with your images**: videos appear in the same list, with the same progress, upload memory and retry
 - Your Ghost site's own upload size limit applies. Audio and other file types are not uploaded.
 
+### YouTube
+- **A link on its own line becomes an embedded video**: put a YouTube link on a line by itself and it is published as a Ghost embed card with the player, the same as pasting the link into Ghost's editor
+- **Works in emails**: the card is given the video's thumbnail, so newsletter readers see a preview that links to the video
+- **Timestamps are kept**: a link with a start time (`?t=90`) starts the player there
+- Links inside a sentence, a list, a quote or a code block stay ordinary links. Syncing a post from Ghost turns the card back into the link.
+
 ### After Publishing
 - **Useful confirmation**: a notice that says what happened, with links to open the post (or preview a draft), copy its link, or edit it in Ghost
 - **Commands**: "Open post on Ghost", "Open in Ghost editor" and "Copy post link", also in the right-click menu

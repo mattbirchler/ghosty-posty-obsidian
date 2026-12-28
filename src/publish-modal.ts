@@ -4,15 +4,18 @@ import {
     DeliveryMode,
     GhostNewsletter,
     GhostPost,
+    GhostPostPatch,
     GhostPostPayload,
     GhostPostResult,
     PostMetadata,
     PostStatus,
     ServerPostStatus
 } from './types';
-import { GhostAPI, PublishOptions } from './ghost-api';
+import { GhostAPI, PostResult, PublishOptions } from './ghost-api';
 import { ConversionResult, removeImages, renderVideos, replaceImageUrls } from './markdown-converter';
 import { ImageList } from './image-list';
+import { completeYouTubeCards, YouTubeDetails, YouTubeEmbed } from './youtube';
+import { fetchYouTubeDetails } from './youtube-details';
 import { TagInput } from './tag-input';
 import {
     EXCERPT_MAX_LENGTH,
@@ -788,16 +791,40 @@ export class PublishModal extends Modal {
 
             const willEmail = this.willEmail;
             const recipients = this.recipients;
+            const previousStatus = this.serverPost?.status;
             const payload = this.buildPayload(willEmail);
             const options: PublishOptions = {};
             if (willEmail) {
                 options.newsletterSlug = this.selectedNewsletterSlug;
             }
 
+            // A YouTube card only gets the thumbnail that emails show once the
+            // post is on Ghost. So when this save also sends an email, the post
+            // is saved without going out, completed, and only then sent.
+            const embeds = this.conversionResult.youTubeEmbeds;
             const existing = this.metadata.existing;
-            const result = existing
-                ? await this.api.updatePost(existing.id, payload, options)
-                : await this.api.createPost(payload, options);
+            let release: GhostPostPatch | undefined;
+            if (willEmail && embeds.length > 0) {
+                const post = payload.posts[0];
+                release = {
+                    ...(post.status && { status: post.status }),
+                    ...(post.published_at && { published_at: post.published_at }),
+                    ...(post.email_only && { email_only: true }),
+                    updated_at: ''
+                };
+                delete post.published_at;
+                delete post.email_only;
+                if (existing) {
+                    delete post.status;
+                } else {
+                    post.status = 'draft';
+                }
+            }
+
+            const saveOptions = release ? {} : options;
+            let result = existing
+                ? await this.api.updatePost(existing.id, payload, saveOptions)
+                : await this.api.createPost(payload, saveOptions);
 
             if (!result.success) {
                 this.setBusy(false);
@@ -805,9 +832,25 @@ export class PublishModal extends Modal {
                 return;
             }
 
+            if (embeds.length > 0) {
+                // The post is on Ghost now: a retry must update it, not make another.
+                const saved = result.post;
+                this.metadata.existing = { ...existing, id: saved.id, updatedAt: saved.updated_at, url: saved.url };
+                this.serverPost = saved;
+
+                result = await this.finishYouTubeCards(saved, embeds, release, options);
+                if (!result.success) {
+                    await this.plugin.linkNote(this.sourceFile, saved);
+                    this.setBusy(false);
+                    this.showError(`The post was saved to Ghost but has not gone out yet. ${result.error}`);
+                    return;
+                }
+                this.serverPost = result.post;
+            }
+
             this.onSuccess({
                 post: result.post,
-                previousStatus: this.serverPost?.status,
+                previousStatus,
                 emailed: willEmail,
                 recipients: willEmail ? recipients : undefined,
                 values: { ...this.values }
@@ -817,6 +860,52 @@ export class PublishModal extends Modal {
             this.setBusy(false);
             this.showError(error instanceof Error ? error.message : 'Something went wrong while publishing.');
         }
+    }
+
+    /**
+     * Give the saved post's YouTube cards their title and thumbnail, and send
+     * the post out if it was held back for this (`release`).
+     *
+     * Without `release` the post is already as the user asked, so this is a
+     * nicety that never fails the save. With it, sending comes first: if the
+     * cards can't be completed the post still goes out.
+     */
+    private async finishYouTubeCards(
+        saved: GhostPostResult,
+        embeds: YouTubeEmbed[],
+        release: GhostPostPatch | undefined,
+        options: PublishOptions
+    ): Promise<PostResult> {
+        const details = new Map<string, YouTubeDetails>();
+        await Promise.all(embeds.map(async (embed) => {
+            details.set(embed.videoId, await fetchYouTubeDetails(embed));
+        }));
+
+        let updatedAt = saved.updated_at;
+        let lexical: string | null = null;
+        const body = await this.api.getPostBody(saved.id);
+        if (body.success) {
+            updatedAt = body.post.updated_at;
+            if (body.post.lexical) {
+                lexical = completeYouTubeCards(body.post.lexical, (embed) => details.get(embed.videoId));
+            }
+        }
+
+        if (!release) {
+            if (!lexical) {
+                return { success: true, post: saved };
+            }
+            const completed = await this.api.patchPost(saved.id, { lexical, updated_at: updatedAt });
+            return completed.success ? completed : { success: true, post: saved };
+        }
+
+        if (lexical) {
+            const sent = await this.api.patchPost(saved.id, { ...release, lexical, updated_at: updatedAt }, options);
+            if (sent.success) {
+                return sent;
+            }
+        }
+        return this.api.patchPost(saved.id, { ...release, updated_at: updatedAt }, options);
     }
 
     private buildPayload(willEmail: boolean): GhostPostPayload {
