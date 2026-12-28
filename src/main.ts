@@ -592,6 +592,23 @@ export default class GhostyPostyPlugin extends Plugin {
     }
 
     /**
+     * Tie a note to a post that was saved on Ghost but whose publish did not
+     * finish, so the next attempt updates that post instead of creating a
+     * second one.
+     */
+    async linkNote(file: TFile, post: GhostPostResult): Promise<void> {
+        try {
+            await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+                fm[FRONTMATTER_KEYS.id] = post.id;
+                fm[FRONTMATTER_KEYS.url] = post.url;
+                fm[FRONTMATTER_KEYS.updatedAt] = post.updated_at;
+            });
+        } catch {
+            // The publish window stays open and still knows the post
+        }
+    }
+
+    /**
      * Fingerprint the note body as it is now, so we can later tell whether it
      * has been edited since it was last sent to (or pulled from) Ghost.
      */

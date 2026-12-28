@@ -126,6 +126,19 @@ export interface GhostImageUploadResponse {
     }>;
 }
 
+/**
+ * A partial update to a saved post, sent without `source=html`: the body in
+ * Ghost's own format, and/or the fields that send a held-back post out.
+ */
+export interface GhostPostPatch {
+    lexical?: string;
+    status?: PostStatus;
+    published_at?: string;
+    email_only?: boolean;
+    /** Required by Ghost on update for collision detection. */
+    updated_at: string;
+}
+
 export interface GhostPostPayload {
     posts: GhostPost[];
 }
@@ -149,6 +162,8 @@ export interface GhostPostResult {
     custom_excerpt?: string | null;
     /** Present when requested with ?formats=html on a read. */
     html?: string;
+    /** The body in Ghost's own format. Present when requested with ?formats=lexical. */
+    lexical?: string | null;
     tags?: Array<{ name: string }>;
     feature_image?: string | null;
     visibility?: PostVisibility;
