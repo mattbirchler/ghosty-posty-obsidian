@@ -1,4 +1,4 @@
-import { Marked } from 'marked';
+import { Marked, Token, Tokens } from 'marked';
 import { markedEmoji } from 'marked-emoji';
 import { gemoji } from 'gemoji';
 import { ImageReference, VideoInfo } from './types';
@@ -13,6 +13,62 @@ function escapeHtmlAttribute(value: string): string {
         .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+}
+
+function isWhitespaceToken(token: Token): boolean {
+    return token.type === 'br' || (token.type === 'text' && token.raw.trim() === '');
+}
+
+function linkHasImage(token: Token): token is Tokens.Link {
+    return token.type === 'link' && Array.isArray(token.tokens) && token.tokens.some((t) => t.type === 'image');
+}
+
+function anchorOpenTag(href: string, title?: string | null): string {
+    const titleAttr = title ? ` title="${escapeHtmlAttribute(title)}"` : '';
+    return `<a href="${escapeHtmlAttribute(href)}"${titleAttr} target="_blank" rel="noopener noreferrer">`;
+}
+
+/**
+ * Split a link that contains one or more images into block-level Ghost image
+ * cards and inline link segments.
+ *
+ * Ghost's HTML importer turns a bare `<a><img></a>` into an ImageNode nested
+ * inside a LinkNode, which Ghost's renderer drops as an empty link. Wrapping
+ * each linked image in `<figure class="kg-card kg-image-card">` makes Ghost
+ * import it as a top-level ImageNode with the outer link preserved in `href`.
+ */
+function splitLinkWithImages(
+    link: Pick<Tokens.Link, 'href' | 'title' | 'tokens'>,
+    parseInline: (tokens: Token[]) => string
+): Array<{ kind: 'card' | 'inline'; html: string }> {
+    const open = anchorOpenTag(link.href, link.title);
+    const parts: Array<{ kind: 'card' | 'inline'; html: string }> = [];
+    let inlineBuffer: Token[] = [];
+
+    const flushInline = () => {
+        if (inlineBuffer.length === 0) {
+            return;
+        }
+        if (inlineBuffer.some((t) => !isWhitespaceToken(t))) {
+            parts.push({ kind: 'inline', html: `${open}${parseInline(inlineBuffer)}</a>` });
+        }
+        inlineBuffer = [];
+    };
+
+    for (const token of link.tokens) {
+        if (token.type === 'image') {
+            flushInline();
+            parts.push({
+                kind: 'card',
+                html: `<figure class="kg-card kg-image-card">${open}${parseInline([token])}</a></figure>`
+            });
+        } else {
+            inlineBuffer.push(token);
+        }
+    }
+    flushInline();
+
+    return parts;
 }
 
 /**
@@ -35,10 +91,48 @@ function createConverter(): Marked {
         gfm: true,
         breaks: false,
         renderer: {
+            paragraph({ tokens }): string {
+                if (!tokens.some(linkHasImage)) {
+                    return `<p>${this.parser.parseInline(tokens)}</p>\n`;
+                }
+
+                // Keep <figure> cards outside <p> so HTML parsers (including Ghost's
+                // importer) don't auto-close <p> into stray empty paragraphs.
+                const blocks: string[] = [];
+                let inlineHtml = '';
+                const flushParagraph = () => {
+                    const trimmed = inlineHtml.trim();
+                    if (trimmed !== '') {
+                        blocks.push(`<p>${trimmed}</p>`);
+                    }
+                    inlineHtml = '';
+                };
+
+                for (const token of tokens) {
+                    if (linkHasImage(token)) {
+                        for (const part of splitLinkWithImages(token, (ts) => this.parser.parseInline(ts))) {
+                            if (part.kind === 'card') {
+                                flushParagraph();
+                                blocks.push(part.html);
+                            } else {
+                                inlineHtml += part.html;
+                            }
+                        }
+                    } else {
+                        inlineHtml += this.parser.parseInline([token]);
+                    }
+                }
+                flushParagraph();
+
+                return `${blocks.join('\n')}\n`;
+            },
             link({ href, title, tokens }): string {
-                const text = this.parser.parseInline(tokens);
-                const titleAttr = title ? ` title="${escapeHtmlAttribute(title)}"` : '';
-                return `<a href="${escapeHtmlAttribute(href)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
+                if (!tokens.some((t) => t.type === 'image')) {
+                    return `${anchorOpenTag(href, title)}${this.parser.parseInline(tokens)}</a>`;
+                }
+                return splitLinkWithImages({ href, title, tokens }, (ts) => this.parser.parseInline(ts))
+                    .map((part) => part.html)
+                    .join('');
             }
         }
     });
@@ -191,6 +285,22 @@ function cleanAltText(raw: string | undefined): string {
 }
 
 /**
+ * Extract the destination path from inside `![alt](...)`, handling CommonMark
+ * angle-bracket paths (`<my photo.png>`) and optional quoted titles (`img.png "title"`).
+ */
+function parseMarkdownDestination(raw: string): string {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('<')) {
+        const end = trimmed.indexOf('>');
+        if (end > 1) {
+            return trimmed.slice(1, end);
+        }
+    }
+    const titled = /^(\S+)\s+(?:"[^"]*"|'[^']*')$/.exec(trimmed);
+    return titled ? titled[1] : trimmed;
+}
+
+/**
  * Extract all local images from markdown content (frontmatter and comments
  * already removed). Handles both ![alt](path) and ![[path]] syntax.
  */
@@ -216,7 +326,7 @@ function extractAllImages(content: string): ImageReference[] {
     const markdownImageRegex = /!\[([^\]]*)\]\(([^)]+)\)/g;
     let match;
     while ((match = markdownImageRegex.exec(content)) !== null) {
-        const path = match[2];
+        const path = parseMarkdownDestination(match[2]);
         if (isLocalPath(path) && !isVideoPath(path)) {
             images.push({
                 originalSyntax: match[0],
@@ -409,8 +519,10 @@ export function removeImages(html: string, paths: string[]): string {
         }
     }
 
-    // Drop paragraphs left empty by the removal
-    return result.replace(/<p>\s*<\/p>\n?/g, '');
+    // Drop image cards and paragraphs left empty by the removal
+    return result
+        .replace(/<figure class="kg-card kg-image-card">\s*(?:<a\b[^>]*>\s*<\/a>)?\s*<\/figure>\n?/g, '')
+        .replace(/<p>\s*<\/p>\n?/g, '');
 }
 
 function formatDuration(seconds: number): string {
