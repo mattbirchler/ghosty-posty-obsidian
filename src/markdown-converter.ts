@@ -2,6 +2,7 @@ import { Marked } from 'marked';
 import { markedEmoji } from 'marked-emoji';
 import { gemoji } from 'gemoji';
 import { ImageReference, VideoInfo } from './types';
+import { embedYouTubeLinks, YouTubeEmbed } from './youtube';
 
 /**
  * Escape a string for safe use inside a double-quoted HTML attribute
@@ -291,6 +292,8 @@ export interface ConversionResult {
     featuredImage: ImageReference | null;
     /** Local videos, to be uploaded and shown as Ghost video cards. */
     videos: ImageReference[];
+    /** YouTube links that stood alone on a line, now embed cards in the HTML. */
+    youTubeEmbeds: YouTubeEmbed[];
 }
 
 /**
@@ -301,6 +304,10 @@ export function convertMarkdownToHtml(markdown: string): ConversionResult {
 
     // Drop frontmatter and private comments before anything else looks at the note
     let processed = stripComments(stripFrontmatter(markdown).content);
+
+    // A YouTube link on a line of its own becomes an embed card
+    const youTubeEmbeds: YouTubeEmbed[] = [];
+    processed = embedYouTubeLinks(processed, youTubeEmbeds);
 
     // Swap local videos for placeholders before images are looked for
     const videos: ImageReference[] = [];
@@ -360,7 +367,8 @@ export function convertMarkdownToHtml(markdown: string): ConversionResult {
         warnings,
         images: contentImages,
         featuredImage,
-        videos
+        videos,
+        youTubeEmbeds
     };
 }
 

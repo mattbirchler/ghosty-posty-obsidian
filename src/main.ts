@@ -16,6 +16,7 @@ import { SyncModal } from './sync-modal';
 import { GhostAPI } from './ghost-api';
 import { ImageMemory, RememberedUpload } from './image-list';
 import { convertMarkdownToHtml, stripFrontmatter } from './markdown-converter';
+import { youTubeCardsToLinks } from './youtube';
 import { SyncState, editorUrl, hashContent, shouldArchive, statusBarText, successMessage } from './publish-logic';
 
 /**
@@ -639,7 +640,8 @@ export default class GhostyPostyPlugin extends Plugin {
      */
     private async applySync(file: TFile, post: GhostPostResult): Promise<void> {
         try {
-            const markdown = post.html ? htmlToMarkdown(post.html) : '';
+            // YouTube cards go back to plain links, so they embed again on the next publish
+            const markdown = post.html ? htmlToMarkdown(youTubeCardsToLinks(post.html)) : '';
 
             // Replace the note body while preserving existing frontmatter.
             await this.app.vault.process(file, (data) => {
